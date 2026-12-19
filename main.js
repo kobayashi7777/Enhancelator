@@ -1033,6 +1033,85 @@ function protect_selection(element)
   reset_results();
 }
 
+// ---- 物品中文译名表（hrid 去掉 /items/ 前缀 → 中文名）；未收录的物品只显示英文 ----
+const ZH_NAME_MAP = {
+  taurus_slasher: '金牛关刀',
+  taurus_slasher_refined: '金牛关刀★',
+  gemini_gloves: '双子手套',
+  gemini_gloves_refined: '双子手套★',
+  orions_belt: '猎户腰带',
+  orions_belt_refined: '猎户腰带★',
+  orions_shield: '猎户盾',
+  orions_shield_refined: '猎户盾★',
+  explorers_boots: '探险家靴',
+  explorers_boots_refined: '探险家靴★',
+  explorers_watch: '探险家怀表',
+  explorers_watch_refined: '探险家怀表★',
+  explorers_gloves: '探险家手套',
+  explorers_gloves_refined: '探险家手套★',
+  explorers_hat: '探险家帽',
+  explorers_hat_refined: '探险家帽★',
+  talisman_belt: '符石腰带',
+  dragon_belt: '巨龙腰带'
+};
+
+// ---- 空白 SVG 图标回退：精灵图中缺少对应符号时，上行中文、下行英文 ----
+function iconSymbolId(useEl) {
+  const href = useEl.getAttribute('xlink:href') || useEl.getAttribute('href') || '';
+  return href.indexOf('#') === 0 ? href.slice(1) : href;
+}
+
+function iconItemName(id) {
+  if (!game_data || !game_data.itemDetailMap) return id;
+  const item = game_data.itemDetailMap['/items/' + id];
+  return item ? item.name : id;
+}
+
+function iconZhName(id) {
+  return ZH_NAME_MAP[id] || null;
+}
+
+function applyIconFallback() {
+  document.querySelectorAll('use').forEach(function(use) {
+    const id = iconSymbolId(use);
+    if (!id || id === '#') return;
+    const svg = use.closest('svg');
+    if (!svg || !svg.parentNode) return;
+    const wrap = svg.parentNode;
+    if (document.getElementById(id)) {
+      const old = wrap.querySelector(':scope > .icon_text');
+      if (old) old.remove();
+      svg.style.display = '';
+      return;
+    }
+    let span = wrap.querySelector(':scope > .icon_text');
+    if (!span) {
+      span = document.createElement('span');
+      span.className = 'icon_text';
+      wrap.appendChild(span);
+    }
+    const zh = iconZhName(id);
+    span.textContent = '';
+    if (zh) {
+      const z = document.createElement('span');
+      z.className = 'icon_text_zh';
+      z.textContent = zh;
+      span.appendChild(z);
+    }
+    const e = document.createElement('span');
+    e.className = 'icon_text_en';
+    e.textContent = iconItemName(id);
+    span.appendChild(e);
+    svg.style.display = 'none';
+  });
+}
+
+let iconFallbackTimer = null;
+function scheduleIconFallback() {
+  if (iconFallbackTimer) clearTimeout(iconFallbackTimer);
+  iconFallbackTimer = setTimeout(applyIconFallback, 50);
+}
+
 $(document).ready(function() {
 	window.scrollTo(0, 1)
   
@@ -1066,6 +1145,12 @@ $(document).ready(function() {
     key = item.hrid.substring(7); // remove "/items/"
 		$("#enhancer_item").append('<div id="'+key+'_enhance" value="'+key+'" data="'+item.hrid+'" class="sel_item_div"><svg><use xlink:href="#'+key+'"></svg></use></div>')
 	})
+
+	applyIconFallback();
+	if ('MutationObserver' in window) {
+	  const iconObserver = new MutationObserver(function() { scheduleIconFallback(); });
+	  iconObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['xlink:href', 'href'] });
+	}
 
   $("#i_use_enchanted").on("input", function() {
 		save_data.use_enchanted = $("#i_use_enchanted").prop('checked')
